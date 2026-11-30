@@ -28,6 +28,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
+import android.view.KeyEvent
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -139,24 +140,33 @@ class ListenService : Service() {
     }
 
 
+    private fun am() = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private fun playing(): Boolean = try { am().isMusicActive } catch (e: Exception) { false }
+    private fun mediaKey(code: Int) { try { am().dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am().dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) } catch (e: Exception) { } }
+
     // 호출어가 들린 뒤의 대화. "계속"으로 시작하면 계속 모드: 호출어 없이 명령을 이어서 받고, "그만"이나 말이 없는 시간이 길면 끝나요.
+    // 영상이 재생 중이면: ① 잠깐 멈추고 들어요 (영상 소리 때문에 말이 안 들리고, 음성 인식이 소리를 끊는 걸 막으려고요) ② 스크롤·소리 조절 뒤에는 다시 재생해요 ③ 계속 모드에서 새 영상이 재생되면 계속 모드를 끝내고 호출어 모드로 돌아가요.
     private fun session() {
         var continuous = false; var lastOk = android.os.SystemClock.uptimeMillis(); var first = true
+        var paused = false
+        if (cfg.watchMode && playing()) { mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); paused = true; Bus.log("⏸ 영상을 잠깐 멈췄어요"); try { Thread.sleep(400) } catch (e: Exception) { } }
+        fun resume() { if (paused && !playing()) { mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); Bus.log("▶ 영상을 다시 재생해요") }; paused = false }
         while (running) {
             val text = captureText(first); first = false
             if (text == null) {
-                if (!continuous) { Bus.set(State.LISTENING, ""); return }
-                if (android.os.SystemClock.uptimeMillis() - lastOk > cfg.idleSec * 1000L) { Bus.log("⏹ 계속 모드를 끝냈어요 (말이 없어서)"); toast("계속 모드를 끝냈어요"); return }
+                if (!continuous) { Bus.set(State.LISTENING, ""); resume(); return }
+                if (android.os.SystemClock.uptimeMillis() - lastOk > cfg.idleSec * 1000L) { Bus.log("⏹ 계속 모드를 끝냈어요 (말이 없어서)"); toast("계속 모드를 끝냈어요"); resume(); return }
                 continue
             }
             val (cont, rest) = ControlParser.stripContinuous(text)
             if (cont && !continuous) { continuous = true; Bus.log("🔁 계속 모드 시작 — \"그만\"이라고 하면 끝나요"); toast("계속 모드: 명령을 이어서 말씀하세요") }
-            if (rest.isEmpty()) { lastOk = android.os.SystemClock.uptimeMillis(); if (!continuous) return; continue }   // "계속"만 말했으면 다음 명령을 기다려요
-            if (continuous && ControlParser.isEnd(rest)) { Bus.log("⏹ 계속 모드를 끝냈어요"); toast("계속 모드를 끝냈어요"); return }
+            if (rest.isEmpty()) { lastOk = android.os.SystemClock.uptimeMillis(); if (!continuous) { resume(); return }; continue }   // "계속"만 말했으면 다음 명령을 기다려요
+            if (continuous && ControlParser.isEnd(rest)) { Bus.log("⏹ 계속 모드를 끝냈어요"); toast("계속 모드를 끝냈어요"); resume(); return }
             val understood = handleBlocking(rest)
             if (understood) lastOk = android.os.SystemClock.uptimeMillis()
-            if (!continuous) return
-            try { Thread.sleep(900) } catch (e: Exception) { }   // 화면이 바뀌는 동안 잠깐 기다려요
+            if (!continuous) { if (cfg.resumeAfter && WatchPolicy.shouldResume(if (understood) rest else null)) resume(); return }
+            try { Thread.sleep(2200) } catch (e: Exception) { }   // 화면이 바뀌고 새 영상이 재생되기 시작할 때까지 잠깐 기다려요
+            if (playing()) { Bus.log("▶ 영상이 재생돼서 계속 모드를 끝냈어요. 다시 부르면 영상을 잠깐 멈추고 들을게요."); toast("영상이 재생돼서 계속 모드를 끝냈어요"); return }
         }
     }
     // 명령을 실행하고 끝날 때까지 기다려요. 이해했으면 true.

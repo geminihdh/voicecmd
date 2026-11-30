@@ -11,7 +11,7 @@ class WakeDetector(private val model: PersonalModel, var mult: Double, private v
             if (c is Cmd.Feed) { if (seg.size() < 16000 * 2 * 8) seg.write(c.pcm) }
             else {
                 val b = seg.toByteArray(); seg.reset()
-                if (b.size >= 16000 * 2 / 3) {
+                if (b.size >= 16000 * 2 / 3 && b.size <= 16000 * 2 * 5) {   // 0.7초~5초짜리 소리만 비교해요 (영상·음악처럼 길게 이어지는 소리는 계산하지 않아서 배터리와 처리 부담을 줄여요)
                     val x = ShortArray(b.size / 2) { ((b[2 * it].toInt() and 0xFF) or (b[2 * it + 1].toInt() shl 8)).toShort() }
                     val e = Personal.evaluate(model, x)
                     if (e != null) { val ok = Personal.isMatch(model, e, mult); onScore(Personal.percent(model, e, mult), ok); if (ok && now() >= cooldownUntil) { cooldownUntil = now() + 3000; onWake() } }

@@ -103,6 +103,13 @@ class MainActivity : Activity() {
             co.addView(tv("• $t", 13f, C.MUTED).apply { setLineSpacing(0f, 1.25f) }, lp(MATCH, WRAP, 0f, 0, 0, 0, 4))
         col.addView(co, lp(MATCH, WRAP, 0f, 0, 0, 0, 14))
 
+        // ----- 영상 볼 때 -----
+        val wv = card("영상을 보는 동안", "영상 소리가 폰 마이크로 들어가면 호출어와 명령을 알아듣기 어렵고, 음성 인식이 영상 소리를 끊을 수 있어요.")
+        wv.addView(row("호출하면 영상을 잠깐 멈추기", "영상이 재생 중일 때 호출어가 들리면 일시정지하고 명령을 들어요", switchView(cfg.watchMode) { cfg.watchMode = it }), lp(MATCH, WRAP, 0f, 0, 0, 0, 10))
+        wv.addView(row("스크롤·소리 조절 뒤 자동 재생", "다른 영상을 틀거나 화면을 옮기는 명령 뒤에는 자동으로 재생하지 않아요", switchView(cfg.resumeAfter) { cfg.resumeAfter = it }), lp(MATCH, WRAP, 0f, 0, 0, 0, 10))
+        wv.addView(note("계속 모드에서 새 영상이 재생되면 계속 모드를 자동으로 끝내고 호출어 모드로 돌아가요. 이어폰(블루투스 포함)으로 영상을 들으면 마이크에 영상 소리가 안 들어가서 호출어도 훨씬 잘 알아들어요."))
+        col.addView(wv, lp(MATCH, WRAP, 0f, 0, 0, 0, 14))
+
         // ----- 명령 시험 -----
         val te = card("명령 시험 (말 대신 글자로)", "호출어나 음성 인식 없이, 글자로 쓴 명령이 제대로 실행되는지 먼저 확인해 보세요. (\"스크롤 내려줘\", \"뒤로 가기\", \"일시정지\"도 시험할 수 있어요)")
         val cmd = input("명령", "넷플릭스에서 냉장고를 부탁해 검색해줘", max = 60)
