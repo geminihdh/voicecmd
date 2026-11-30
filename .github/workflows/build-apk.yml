@@ -1,4 +1,4 @@
-  # 안드로이드 설치 파일(APK)을 GitHub에서 무료로 만들어 줘요.
+# 안드로이드 설치 파일(APK)을 GitHub에서 무료로 만들어 줘요.
 # 파일을 올리면 자동으로 시작되고, Actions 탭에서 "Run workflow"로 다시 만들 수도 있어요.
 # 끝나면 저장소 오른쪽의 Releases에 voice-cmd.apk 가 올라와요.
 name: APK 만들기
