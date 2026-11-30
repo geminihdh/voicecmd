@@ -29,7 +29,7 @@ class AppInfo(val label: String, val pkg: String)
 object AppMatcher {
     // 말한 앱 이름 → 설치된 앱 이름에 들어 있을 만한 글자들 (영문 앱 이름을 한글로 말하는 경우)
     private val alias = mapOf(
-        "넷플릭스" to listOf("netflix", "넷플릭스"), "유튜브" to listOf("youtube", "유튜브"), "유튜브뮤직" to listOf("youtube music", "유튜브 뮤직"),
+        "넷플릭스" to listOf("netflix", "넷플릭스"), "유튜브" to listOf("youtube", "유튜브"), "유튜브뮤직" to listOf("youtube music", "유튜브 뮤직"), "유튜브키즈" to listOf("youtube kids", "유튜브 키즈"), "유튜브스튜디오" to listOf("youtube studio", "유튜브 스튜디오"),
         "티빙" to listOf("tving", "티빙"), "웨이브" to listOf("wavve", "웨이브"), "디즈니" to listOf("disney", "디즈니"), "디즈니플러스" to listOf("disney", "디즈니"),
         "왓챠" to listOf("watcha", "왓챠"), "쿠팡플레이" to listOf("coupang play", "쿠팡플레이"), "쿠팡" to listOf("coupang", "쿠팡"), "네이버" to listOf("naver", "네이버"),
         "멜론" to listOf("melon", "멜론"), "지니" to listOf("genie", "지니"), "스포티파이" to listOf("spotify", "스포티파이"), "인스타" to listOf("instagram", "인스타"), "인스타그램" to listOf("instagram", "인스타그램"),
@@ -37,12 +37,16 @@ object AppMatcher {
     )
     private fun norm(s: String) = s.lowercase().replace(Regex("[\\s\\-_.+]"), "")
 
-    // 가장 잘 맞는 앱 하나 (없으면 null). 우선순위: 별명 → 이름이 같음 → 이름에 포함됨
+    // 가장 잘 맞는 앱 하나 (없으면 null). 우선순위: 이름이 똑같음 → 별명이 들어 있음(가장 짧은 이름) → 말한 글자가 들어 있음(가장 짧은 이름)
+    // ("유튜브"라고 했을 때 YouTube Music, YouTube Kids 보다 YouTube 가 먼저 열리게 하려는 거예요.)
     fun find(spoken: String, apps: List<AppInfo>): AppInfo? {
         val s = norm(spoken); if (s.isEmpty()) return null
-        alias[s]?.let { keys -> for (k in keys) apps.firstOrNull { norm(it.label).contains(norm(k)) }?.let { return it } }
+        alias[s]?.let { keys ->
+            for (k in keys) { val nk = norm(k)
+                apps.firstOrNull { norm(it.label) == nk }?.let { return it }
+                apps.filter { norm(it.label).contains(nk) }.minByOrNull { norm(it.label).length }?.let { return it } }
+        }
         apps.firstOrNull { norm(it.label) == s }?.let { return it }
-        apps.filter { norm(it.label).contains(s) || (norm(it.label).length >= 2 && s.contains(norm(it.label))) }.minByOrNull { norm(it.label).length }?.let { return it }
-        return null
+        return apps.filter { norm(it.label).contains(s) || (norm(it.label).length >= 2 && s.contains(norm(it.label))) }.minByOrNull { norm(it.label).length }
     }
 }
