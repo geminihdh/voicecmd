@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">말로 시키기</string>
+    <string name="a11y_desc">말로 시킨 명령(예: 넷플릭스에서 검색)을 실행하려고, 해당 앱의 화면을 읽고 검색 버튼과 입력칸을 눌러 줘요. 화면 내용은 저장하거나 밖으로 보내지 않아요.</string>
+</resources>
