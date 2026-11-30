@@ -46,6 +46,10 @@ class A11yService : AccessibilityService() {
         override val clickable: Boolean get() = n.isClickable
         override val enabled: Boolean get() = n.isEnabled
         override val visible: Boolean get() = n.isVisibleToUser
+        private val rect: Rect get() { val r = Rect(); n.getBoundsInScreen(r); return r }
+        override val l: Int get() = rect.left; override val t: Int get() = rect.top; override val r: Int get() = rect.right; override val b: Int get() = rect.bottom
+        override val scrollable: Boolean get() = n.isScrollable
+        override fun scroll(forward: Boolean): Boolean = n.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
         override val children: List<UiNode> get() = (0 until n.childCount).mapNotNull { n.getChild(it) }.map { ANode(it) }
         override fun click(): Boolean {
             var cur: AccessibilityNodeInfo? = n; var depth = 0
@@ -62,7 +66,7 @@ class A11yService : AccessibilityService() {
         return try { dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null) } catch (e: Exception) { false }
     }
 
-    private inner class RealScreen : Screen {
+    private inner class RealScreen : Device {
         override fun root(): UiNode? = try { rootInActiveWindow?.let { ANode(it) } } catch (e: Exception) { null }
         override fun launch(pkg: String): Boolean = try {
             val i = packageManager.getLaunchIntentForPackage(pkg) ?: return false
@@ -70,6 +74,23 @@ class A11yService : AccessibilityService() {
         } catch (e: Exception) { false }
         override fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (e: Exception) { } }
         override fun now() = SystemClock.uptimeMillis()
+        override fun global(a: GlobalAct): Boolean = performGlobalAction(when (a) { GlobalAct.BACK -> GLOBAL_ACTION_BACK; GlobalAct.HOME -> GLOBAL_ACTION_HOME; GlobalAct.RECENTS -> GLOBAL_ACTION_RECENTS; GlobalAct.NOTIFICATIONS -> GLOBAL_ACTION_NOTIFICATIONS })
+        override fun swipe(d: Dir): Boolean {   // 화면 가운데에서 손가락으로 쓸어요
+            if (Build.VERSION.SDK_INT < 24) return false
+            val m = resources.displayMetrics; val w = m.widthPixels.toFloat(); val h = m.heightPixels.toFloat(); val path = Path()
+            when (d) { Dir.UP -> { path.moveTo(w / 2, h * 0.72f); path.lineTo(w / 2, h * 0.28f) }; Dir.DOWN -> { path.moveTo(w / 2, h * 0.28f); path.lineTo(w / 2, h * 0.72f) }
+                Dir.LEFT -> { path.moveTo(w * 0.8f, h / 2); path.lineTo(w * 0.2f, h / 2) }; Dir.RIGHT -> { path.moveTo(w * 0.2f, h / 2); path.lineTo(w * 0.8f, h / 2) } }
+            return try { dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 320)).build(), null, null) } catch (e: Exception) { false }
+        }
+        override fun media(k: MediaKey): Boolean = try {
+            val code = when (k) { MediaKey.PLAY -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY; MediaKey.PAUSE -> android.view.KeyEvent.KEYCODE_MEDIA_PAUSE; MediaKey.NEXT -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT; MediaKey.PREV -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS }
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code)); true
+        } catch (e: Exception) { false }
+        override fun volume(v: Vol): Boolean = try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, when (v) { Vol.UP -> android.media.AudioManager.ADJUST_RAISE; Vol.DOWN -> android.media.AudioManager.ADJUST_LOWER; Vol.MUTE -> android.media.AudioManager.ADJUST_MUTE }, android.media.AudioManager.FLAG_SHOW_UI); true
+        } catch (e: Exception) { false }
         override fun note(msg: String) { Bus.log("· $msg") }
         override fun ask(msg: String) { Bus.log("👉 $msg"); toast(msg) }
     }
@@ -81,6 +102,15 @@ class A11yService : AccessibilityService() {
         running = true; Bus.set(State.WORKING, "$appName 에서 '$query' 검색 중…")
         Thread {
             val r = try { SearchFlow(RealScreen(), pkg, appName, query, profile).run() } catch (e: Throwable) { FlowResult(false, "실행 중 문제가 생겼어요: " + (e.message ?: e.javaClass.simpleName)) }
+            running = false; Bus.log((if (r.ok) "✅ " else "⚠️ ") + r.message); toast(r.message); done(r)
+        }.start()
+    }
+    // 스크롤·뒤로·재생·누르기 같은 화면 조작 (별도 스레드에서). 끝나면 done 을 불러요.
+    fun control(c: Control, done: (FlowResult) -> Unit) {
+        if (running) { done(FlowResult(false, "이미 다른 명령을 실행 중이에요.")); return }
+        running = true
+        Thread {
+            val r = try { ControlRunner(RealScreen()).run(c) } catch (e: Throwable) { FlowResult(false, "실행 중 문제가 생겼어요: " + (e.message ?: e.javaClass.simpleName)) }
             running = false; Bus.log((if (r.ok) "✅ " else "⚠️ ") + r.message); toast(r.message); done(r)
         }.start()
     }

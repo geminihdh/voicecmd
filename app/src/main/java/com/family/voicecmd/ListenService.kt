@@ -91,7 +91,7 @@ class ListenService : Service() {
                 if (wantSpeak) {
                     wantSpeak = false
                     try { rec?.stop() } catch (e: Exception) { }; try { rec?.release() } catch (e: Exception) { }; rec = null   // 마이크를 구글 음성 인식에 넘겨요
-                    captureCommand()
+                    session()
                     det?.reset(); rec = open(); Bus.set(State.LISTENING, "\"${cfg.wakePhrase}\" 라고 불러 보세요"); continue
                 }
                 val r = rec
@@ -110,9 +110,9 @@ class ListenService : Service() {
         try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90).startTone(ToneGenerator.TONE_PROP_BEEP, 150) } catch (e: Exception) { }
         try { @Suppress("DEPRECATION") val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator; v.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE)) } catch (e: Exception) { }
     }
-    private fun captureCommand() {
-        Bus.set(State.COMMAND, "말씀하세요…"); Bus.log("🔔 불렀어요. 명령을 말해 주세요")
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { Bus.set(State.ERROR, "이 폰에는 음성 인식 서비스가 없어요."); Bus.log("⚠️ 음성 인식 서비스(Google)가 없어요"); return }
+    private fun captureText(first: Boolean): String? {
+        Bus.set(State.COMMAND, if (first) "말씀하세요…" else "계속 모드: 말씀하세요 (\"그만\"이라고 하면 끝나요)"); if (first) Bus.log("🔔 불렀어요. 명령을 말해 주세요")
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { Bus.set(State.ERROR, "이 폰에는 음성 인식 서비스가 없어요."); Bus.log("⚠️ 음성 인식 서비스(Google)가 없어요"); return null }
         beep(); try { Thread.sleep(250) } catch (e: Exception) { }
         val latch = CountDownLatch(1); var text = ""; var err = ""
         main.post {
@@ -134,8 +134,41 @@ class ListenService : Service() {
             } catch (e: Throwable) { err = "음성 인식을 시작하지 못했어요: " + (e.message ?: ""); latch.countDown() }
         }
         if (!latch.await(14, TimeUnit.SECONDS)) err = "시간이 지났어요"
-        if (text.isEmpty()) { Bus.set(State.LISTENING, ""); Bus.log("⚠️ " + (err.ifEmpty { "말씀을 못 들었어요" })); toast(err.ifEmpty { "말씀을 못 들었어요" }); return }
-        Bus.log("👂 들은 말: \"$text\""); handle(text)
+        if (text.isEmpty()) { Bus.log("⚠️ " + (err.ifEmpty { "말씀을 못 들었어요" })); return null }
+        Bus.log("👂 들은 말: \"$text\""); return text
+    }
+
+
+    // 호출어가 들린 뒤의 대화. "계속"으로 시작하면 계속 모드: 호출어 없이 명령을 이어서 받고, "그만"이나 말이 없는 시간이 길면 끝나요.
+    private fun session() {
+        var continuous = false; var lastOk = android.os.SystemClock.uptimeMillis(); var first = true
+        while (running) {
+            val text = captureText(first); first = false
+            if (text == null) {
+                if (!continuous) { Bus.set(State.LISTENING, ""); return }
+                if (android.os.SystemClock.uptimeMillis() - lastOk > cfg.idleSec * 1000L) { Bus.log("⏹ 계속 모드를 끝냈어요 (말이 없어서)"); toast("계속 모드를 끝냈어요"); return }
+                continue
+            }
+            val (cont, rest) = ControlParser.stripContinuous(text)
+            if (cont && !continuous) { continuous = true; Bus.log("🔁 계속 모드 시작 — \"그만\"이라고 하면 끝나요"); toast("계속 모드: 명령을 이어서 말씀하세요") }
+            if (rest.isEmpty()) { lastOk = android.os.SystemClock.uptimeMillis(); if (!continuous) return; continue }   // "계속"만 말했으면 다음 명령을 기다려요
+            if (continuous && ControlParser.isEnd(rest)) { Bus.log("⏹ 계속 모드를 끝냈어요"); toast("계속 모드를 끝냈어요"); return }
+            val understood = handleBlocking(rest)
+            if (understood) lastOk = android.os.SystemClock.uptimeMillis()
+            if (!continuous) return
+            try { Thread.sleep(900) } catch (e: Exception) { }   // 화면이 바뀌는 동안 잠깐 기다려요
+        }
+    }
+    // 명령을 실행하고 끝날 때까지 기다려요. 이해했으면 true.
+    private fun handleBlocking(text: String): Boolean {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (km.isKeyguardLocked) { Bus.log("🔒 잠겨 있어서 실행하지 못했어요. 잠금을 풀어 주세요."); toast("잠겨 있어요. 잠금을 풀어 주세요"); return false }
+        val latch = CountDownLatch(1)
+        Bus.set(State.WORKING, "실행 중…")
+        val msg = Runner.runText(this, cfg, text) { _ -> latch.countDown() }
+        if (msg != null) { Bus.log("⚠️ $msg"); toast(msg); return false }
+        latch.await(90, TimeUnit.SECONDS)
+        return true
     }
 
     fun handle(text: String) {

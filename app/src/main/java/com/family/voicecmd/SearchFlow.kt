@@ -5,6 +5,9 @@ interface UiNode {
     val pkg: String; val cls: String; val text: String; val desc: String; val id: String; val hint: String
     val editable: Boolean; val clickable: Boolean; val enabled: Boolean; val visible: Boolean
     val children: List<UiNode>
+    val l: Int get() = 0; val t: Int get() = 0; val r: Int get() = 0; val b: Int get() = 0     // 화면에서의 위치(픽셀)
+    val scrollable: Boolean get() = false
+    fun scroll(forward: Boolean): Boolean = false
     fun click(): Boolean
     fun focus(): Boolean
     fun setText(s: String): Boolean

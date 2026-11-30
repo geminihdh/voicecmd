@@ -92,8 +92,19 @@ class MainActivity : Activity() {
         wk.addView(note("호출어를 바꾸면 다시 등록해야 해요. 등록한 소리는 폰 안에만 저장돼요. 등록한 사람의 목소리에 맞춰져요."))
         col.addView(wk, lp(MATCH, WRAP, 0f, 0, 0, 0, 14))
 
+        // ----- 계속 모드 + 말할 수 있는 명령 -----
+        val co = card("계속 모드 (손 안 쓰고 이어서 말하기)", "호출어를 부른 뒤 \"계속\"이라고 먼저 말하면, 호출어 없이 명령을 이어서 받아요. \"그만\"이나 \"끝\"이라고 하면 끝나요.")
+        co.addView(tv("예) \"${cfg.wakePhrase}\" → (띠) → \"계속 유튜브 손흥민 검색해줘\" → (띠) → \"첫 번째 영상 틀어줘\" → (띠) → \"스크롤 내려줘\" → … → \"그만\"", 13.5f, C.PRIMARY_DARK, 1).apply { setPadding(dp(12), dp(10), dp(12), dp(10)); fill(C.PRIMARY_SOFT, 12); setLineSpacing(0f, 1.25f) }, lp(MATCH, WRAP, 0f, 0, 0, 0, 10))
+        co.addView(tv("말이 없으면 끝나는 시간", 14f, C.MUTED, 1), lp(MATCH, WRAP, 0f, 0, 0, 0, 8))
+        val idleChips = FlowLayout(this, 8, 8); fun drawIdle() { idleChips.removeAllViews(); listOf(30 to "30초", 60 to "1분", 120 to "2분", 300 to "5분").forEach { d -> idleChips.addView(chip(d.second, cfg.idleSec == d.first) { cfg.idleSec = d.first; drawIdle() }) } }; drawIdle()
+        co.addView(idleChips, lp(MATCH, WRAP, 0f, 0, 0, 0, 12))
+        co.addView(tv("말할 수 있는 명령", 15f, C.INK, 2), lp(MATCH, WRAP, 0f, 0, 4, 0, 6))
+        for (t in listOf("앱: \"유튜브 손흥민 검색해줘\", \"넷플릭스에서 ○○ 검색해줘\", \"유튜브 열어줘\"", "스크롤: \"스크롤 내려줘\", \"위로 올려줘\", \"많이 내려줘\", \"맨 위로 가줘\"", "이동: \"뒤로 가기\", \"홈 화면\", \"최근 앱\", \"알림창 열어줘\"", "재생: \"일시정지\", \"재생\", \"다음 영상\", \"이전 영상\", \"소리 키워줘\", \"음소거\"", "누르기: \"구독 눌러줘\", \"좋아요 눌러줘\" (화면에 보이는 글자로), \"첫 번째 영상 틀어줘\", \"세 번째 항목 눌러줘\" (시험 기능)", "입력: \"입력창에 손흥민 써줘\", \"엔터\"", "끝내기: \"그만\", \"끝\", \"종료\""))
+            co.addView(tv("• $t", 13f, C.MUTED).apply { setLineSpacing(0f, 1.25f) }, lp(MATCH, WRAP, 0f, 0, 0, 0, 4))
+        col.addView(co, lp(MATCH, WRAP, 0f, 0, 0, 0, 14))
+
         // ----- 명령 시험 -----
-        val te = card("명령 시험 (말 대신 글자로)", "호출어나 음성 인식 없이, 글자로 쓴 명령이 제대로 실행되는지 먼저 확인해 보세요.")
+        val te = card("명령 시험 (말 대신 글자로)", "호출어나 음성 인식 없이, 글자로 쓴 명령이 제대로 실행되는지 먼저 확인해 보세요. (\"스크롤 내려줘\", \"뒤로 가기\", \"일시정지\"도 시험할 수 있어요)")
         val cmd = input("명령", "넷플릭스에서 냉장고를 부탁해 검색해줘", max = 60)
         te.addView(cmd, lp(MATCH, WRAP, 0f, 0, 0, 0, 10))
         result = tv("", 14f, C.MUTED).apply { setLineSpacing(0f, 1.25f) }
