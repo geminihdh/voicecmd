@@ -98,9 +98,9 @@ class MainActivity : Activity() {
         te.addView(cmd, lp(MATCH, WRAP, 0f, 0, 0, 0, 10))
         result = tv("", 14f, C.MUTED).apply { setLineSpacing(0f, 1.25f) }
         te.addView(button("▶ 실행해 보기") {
-            val c = CommandParser.parse(cmd.text.toString())
-            if (c == null) result.text = "명령으로 이해하지 못했어요. 예: \"넷플릭스에서 ○○ 검색해줘\", \"유튜브 열어줘\""
-            else { val m = Runner.run(this, cfg, c) { r -> runOnUiThread { result.text = (if (r.ok) "✅ " else "⚠️ ") + r.message } }; result.text = m ?: "실행 중… ($c)" }
+            val text = cmd.text.toString(); result.text = "실행 중… (\"$text\")"
+            val msg = Runner.runText(this, cfg, text) { r -> runOnUiThread { result.text = (if (r.ok) "✅ " else "⚠️ ") + r.message } }
+            if (msg != null) result.text = "⚠️ $msg"
         }, lp(MATCH, WRAP))
         te.addView(result, lp(MATCH, WRAP, 0f, 0, 10, 0, 10))
         val an = input("앱 이름 연결 확인 (예: 넷플릭스)", "", max = 20); te.addView(an, lp(MATCH, WRAP, 0f, 0, 0, 0, 8))

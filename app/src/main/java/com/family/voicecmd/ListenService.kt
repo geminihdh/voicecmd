@@ -50,7 +50,7 @@ class ListenService : Service() {
     @Volatile private var model: PersonalModel? = null
     private var thread: Thread? = null
     private var wake: PowerManager.WakeLock? = null
-    private var pending: Command? = null
+    private var pendingText: String? = null
     private var unlockReceiver: BroadcastReceiver? = null
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -139,22 +139,20 @@ class ListenService : Service() {
     }
 
     fun handle(text: String) {
-        val cmd = CommandParser.parse(text)
-        if (cmd == null) { Bus.log("⚠️ 명령으로 이해하지 못했어요: \"$text\"  (예: \"넷플릭스에서 ○○ 검색해줘\")"); toast("이해하지 못했어요: $text"); return }
         val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (km.isKeyguardLocked) {
-            if (cfg.runWhenLocked) { pending = cmd; Bus.log("🔒 잠겨 있어요. 잠금을 풀면 실행할게요: $cmd"); toast("잠금을 풀면 실행할게요"); registerUnlock() } else Bus.log("🔒 잠겨 있어서 실행하지 못했어요")
+            if (cfg.runWhenLocked) { pendingText = text; Bus.log("🔒 잠겨 있어요. 잠금을 풀면 실행할게요: \"$text\""); toast("잠금을 풀면 실행할게요"); registerUnlock() } else Bus.log("🔒 잠겨 있어서 실행하지 못했어요")
             return
         }
-        run(cmd)
+        run(text)
     }
     private fun registerUnlock() {
         if (unlockReceiver != null) return
-        unlockReceiver = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { val cmd = pending; pending = null; try { unregisterReceiver(this) } catch (e: Exception) { }; unlockReceiver = null; if (cmd != null) main.postDelayed({ run(cmd) }, 1200) } }
+        unlockReceiver = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { val t = pendingText; pendingText = null; try { unregisterReceiver(this) } catch (e: Exception) { }; unlockReceiver = null; if (t != null) main.postDelayed({ run(t) }, 1200) } }
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
     }
-    fun run(cmd: Command) {
-        val msg = Runner.run(this, cfg, cmd) { r -> Bus.set(State.LISTENING, "\"${cfg.wakePhrase}\" 라고 불러 보세요") }
+    fun run(text: String) {
+        val msg = Runner.runText(this, cfg, text) { r -> Bus.set(State.LISTENING, "\"${cfg.wakePhrase}\" 라고 불러 보세요") }
         if (msg != null) { Bus.log("⚠️ $msg"); toast(msg) }
     }
     private fun toast(m: String) { main.post { Toast.makeText(applicationContext, m, Toast.LENGTH_LONG).show() } }
